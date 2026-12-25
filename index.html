@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ระบบบันทึกการปล่อยเงินกู้ (Personal Loan Tracker)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+  <style>
+    body { font-family: 'Prompt', sans-serif; background-color: #f8fafc; }
+    @media print {
+      body * { visibility: hidden; }
+      #printArea, #printArea * { visibility: visible; }
+      #printArea { position: absolute; left: 0; top: 0; width: 100%; background: white; padding: 24px; }
+    }
+  </style>
+</head>
+<body class="text-slate-800 antialiased pb-20">
+
+  <!-- Navbar -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+    <div class="max-w-5xl mx-auto px-4 h-16 flex items-center justify-between">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center shadow-sm">
+          <i class="fa-solid fa-hand-holding-dollar text-lg"></i>
+        </div>
+        <div>
+          <h1 class="font-bold text-base leading-tight text-slate-900">LoanTrack</h1>
+          <p class="text-[11px] text-slate-500">ระบบบันทึกและจัดการเงินกู้ส่วนตัว</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-2">
+        <button onclick="openSettings()" class="p-2 rounded-lg text-slate-500 hover:bg-slate-100" title="ตั้งค่าการเชื่อมต่อ Google Sheet">
+          <i class="fa-solid fa-gear text-lg"></i>
+        </button>
+        <button onclick="openAddModal()" class="bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium px-3.5 py-2 rounded-xl flex items-center gap-1.5 shadow-sm transition">
+          <i class="fa-solid fa-plus"></i> <span class="hidden sm:inline">เพิ่มรายการกู้</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-5xl mx-auto px-4 py-6 space-y-6">
+
+    <!-- Status Banner -->
+    <div id="demoBanner" class="hidden bg-amber-50 border border-amber-200 text-amber-800 px-4 py-3 rounded-xl text-sm flex items-center justify-between gap-3">
+      <div><i class="fa-solid fa-circle-info mr-1.5"></i> ยังไม่ได้เชื่อมต่อ Google Sheets (แสดงข้อมูลจำลอง) กดปุ่มเฟืองเพื่อวาง Apps Script URL</div>
+      <button onclick="openSettings()" class="underline font-medium shrink-0">ตั้งค่าเลย</button>
+    </div>
+
+    <!-- Summary Cards -->
+    <section class="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
+      <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+        <p class="text-xs text-slate-500 mb-1">เงินต้นปล่อยทั้งหมด</p>
+        <p id="statTotalPrincipal" class="text-xl sm:text-2xl font-bold text-slate-900">฿0</p>
+      </div>
+      <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+        <p class="text-xs text-slate-500 mb-1">ยอดเงินต้นคงค้าง</p>
+        <p id="statRemainingPrincipal" class="text-xl sm:text-2xl font-bold text-rose-600">฿0</p>
+      </div>
+      <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+        <p class="text-xs text-slate-500 mb-1">ดอกเบี้ยที่ได้รับแล้ว</p>
+        <p id="statPaidInterest" class="text-xl sm:text-2xl font-bold text-emerald-600">฿0</p>
+      </div>
+      <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+        <p class="text-xs text-slate-500 mb-1">ใกล้/เลยกำหนด (คน)</p>
+        <p id="statDueAlert" class="text-xl sm:text-2xl font-bold text-amber-600">0</p>
+      </div>
+    </section>
+
+    <!-- Filter & Search -->
+    <section class="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
+      <div class="relative flex-1">
+        <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
+        <input id="searchInput" oninput="renderLoans()" type="text" placeholder="ค้นหาชื่อผู้กู้ หรือความสัมพันธ์..." class="w-full pl-9 pr-4 py-2.5 bg-white border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
+      </div>
+      <select id="filterStatus" onchange="renderLoans()" class="px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
+        <option value="all">สถานะ: ทั้งหมด</option>
+        <option value="active">กำลังผ่อน / ค้างชำระ</option>
+        <option value="due">ใกล้/เลยกำหนดคืน</option>
+        <option value="paid">คืนครบแล้ว</option>
+      </select>
+    </section>
+
+    <!-- Loans List -->
+    <section id="loansList" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <!-- Render by JS -->
+    </section>
+
+  </main>
+
+  <!-- Modal: Add Loan -->
+  <div id="addModal" class="fixed inset-0 bg-slate-900/50 z-50 hidden items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white rounded-2xl max-w-lg w-full shadow-xl overflow-hidden my-8">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+        <h2 class="font-bold text-lg">เพิ่มรายการปล่อยกู้ใหม่</h2>
+        <button onclick="closeModal('addModal')" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark text-xl"></i></button>
+      </div>
+      <form id="addLoanForm" onsubmit="handleAddLoan(event)" class="p-5 space-y-4 text-sm">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-slate-600 mb-1">ชื่อ-นามสกุลผู้กู้ *</label>
+            <input required id="inName" type="text" placeholder="เช่น นายสมชาย ใจดี" class="w-full px-3 py-2 border border-slate-200 rounded-xl">
+          </div>
+          <div>
+            <label class="block text-slate-600 mb-1">ความสัมพันธ์ *</label>
+            <select id="inRelation" onchange="suggestInterest()" class="w-full px-3 py-2 border border-slate-200 rounded-xl">
+              <option value="ครอบครัว">ครอบครัว (แนะนำ 0%)</option>
+              <option value="เพื่อนสนิท">เพื่อนสนิท (แนะนำ 0–3%)</option>
+              <option value="เพื่อนร่วมงาน">เพื่อนร่วมงาน (แนะนำ 5–7%)</option>
+              <option value="ทั่วไป" selected>ทั่วไป (แนะนำ 12–15%)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-slate-600 mb-1">จำนวนเงินต้น (บาท) *</label>
+            <input required id="inPrincipal" type="number" min="1" step="any" placeholder="10000" class="w-full px-3 py-2 border border-slate-200 rounded-xl">
+          </div>
+          <div>
+            <label class="block text-slate-600 mb-1">ดอกเบี้ย (% ต่อปี) *</label>
+            <input required id="inRate" type="number" min="0" step="0.01" value="15" oninput="checkRateWarning()" class="w-full px-3 py-2 border border-slate-200 rounded-xl">
+            <p id="rateWarning" class="hidden text-[11px] text-rose-600 mt-1 font-medium"><i class="fa-solid fa-triangle-exclamation"></i> เกิน 15% ต่อปี ผิดกฎหมายไทย!</p>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-slate-600 mb-1">วันที่เริ่มกู้ *</label>
+            <input required id="inStartDate" type="date" class="w-full px-3 py-2 border border-slate-200 rounded-xl">
+          </div>
+          <div>
+            <label class="block text-slate-600 mb-1">วันครบกำหนดคืน *</label>
+            <input required id="inDueDate" type="date" class="w-full px-3 py-2 border border-slate-200 rounded-xl">
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-slate-600 mb-1">เบอร์โทร / ช่องทางติดต่อ</label>
+          <input id="inPhone" type="text" placeholder="08x-xxx-xxxx" class="w-full px-3 py-2 border border-slate-200 rounded-xl">
+        </div>
+
+        <div>
+          <label class="block text-slate-600 mb-1">แนบรูปสลิปโอนเงิน / สัญญา (เก็บลง Google Drive)</label>
+          <input id="inFile" type="file" accept="image/*,.pdf" class="w-full text-xs text-slate-500 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:bg-emerald-50 file:text-emerald-700 hover:file:bg-emerald-100">
+        </div>
+
+        <div>
+          <label class="block text-slate-600 mb-1">หมายเหตุ</label>
+          <textarea id="inNote" rows="2" placeholder="รายละเอียดเพิ่มเติม เช่น โอนเข้าบัญชี..." class="w-full px-3 py-2 border border-slate-200 rounded-xl"></textarea>
+        </div>
+
+        <div class="flex gap-2 pt-2">
+          <button type="button" onclick="closeModal('addModal')" class="flex-1 py-2.5 rounded-xl border border-slate-200 text-slate-600 font-medium">ยกเลิก</button>
+          <button id="btnSaveLoan" type="submit" class="flex-1 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-medium">บันทึกรายการ</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Add Payment -->
+  <div id="payModal" class="fixed inset-0 bg-slate-900/50 z-50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full shadow-xl overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+        <h2 class="font-bold text-base">บันทึกการรับชำระเงิน</h2>
+        <button onclick="closeModal('payModal')" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark text-lg"></i></button>
+      </div>
+      <form onsubmit="handleAddPayment(event)" class="p-5 space-y-4 text-sm">
+        <input type="hidden" id="payLoanId">
+        <p id="payLoanLabel" class="font-medium text-slate-700 bg-slate-50 p-2.5 rounded-xl"></p>
+        <div>
+          <label class="block text-slate-600 mb-1">ประเภทการรับเงิน</label>
+          <select id="payType" class="w-full px-3 py-2 border border-slate-200 rounded-xl">
+            <option value="principal">ตัดเงินต้น</option>
+            <option value="interest">จ่ายดอกเบี้ย</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-slate-600 mb-1">จำนวนเงิน (บาท) *</label>
+          <input required id="payAmount" type="number" min="1" step="any" class="w-full px-3 py-2 border border-slate-200 rounded-xl">
+        </div>
+        <div>
+          <label class="block text-slate-600 mb-1">วันที่รับเงิน *</label>
+          <input required id="payDate" type="date" class="w-full px-3 py-2 border border-slate-200 rounded-xl">
+        </div>
+        <button id="btnSavePay" type="submit" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-medium">ยืนยันรับเงิน</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Settings -->
+  <div id="settingsModal" class="fixed inset-0 bg-slate-900/50 z-50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full shadow-xl overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+        <h2 class="font-bold text-base">ตั้งค่าเชื่อมต่อ Google Sheets</h2>
+        <button onclick="closeModal('settingsModal')" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark text-lg"></i></button>
+      </div>
+      <div class="p-5 space-y-3 text-sm">
+        <label class="block text-slate-600">Google Apps Script Web App URL</label>
+        <input id="apiUrlInput" type="url" placeholder="https://script.google.com/macros/s/..." class="w-full px-3 py-2 border border-slate-200 rounded-xl">
+        <p class="text-xs text-slate-500">URL นี้จะถูกบันทึกไว้ในเบราว์เซอร์ของคุณเท่านั้น</p>
+        <div class="flex gap-2 pt-2">
+          <button onclick="saveSettings()" class="flex-1 py-2.5 rounded-xl bg-emerald-600 text-white font-medium">บันทึกและโหลดข้อมูล</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Hidden Print Area for Contract PDF -->
+  <div id="printArea" class="hidden"></div>
+
+  <script>
+    const STORAGE_KEY = 'loantrack_api_url';
+    let apiUrl = localStorage.getItem(STORAGE_KEY) || '';
+    let loans = [];
+
+    const sampleLoans = [
+      { id: 'DEMO-1', borrowerName: 'นายตัวอย่าง ใจดี', relation: 'เพื่อนร่วมงาน', phone: '081-234-5678', principal: 10000, interestRate: 7, startDate: '2026-11-01', dueDate: '2027-01-05', paidPrincipal: 2000, paidInterest: 100, status: 'active', slipUrl: '', note: 'ยืมค่าซ่อมรถ' }
+    ];
+
+    document.addEventListener('DOMContentLoaded', () => {
+      const today = new Date().toISOString().split('T')[0];
+      document.getElementById('inStartDate').value = today;
+      document.getElementById('payDate').value = today;
+      loadData();
+    });
+
+    async function loadData() {
+      if (!apiUrl) {
+        document.getElementById('demoBanner').classList.remove('hidden');
+        loans = sampleLoans;
+        renderLoans();
+        return;
+      }
+      document.getElementById('demoBanner').classList.add('hidden');
+      try {
+        const res = await fetch(apiUrl);
+        const data = await res.json();
+        if (data.status === 'success') {
+          loans = data.loans || [];
+          renderLoans();
+        }
+      } catch (err) {
+        alert('โหลดข้อมูลไม่สำเร็จ: ' + err.message);
+      }
+    }
+
+    function renderLoans() {
+      const q = document.getElementById('searchInput').value.toLowerCase();
+      const filter = document.getElementById('filterStatus').value;
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+
+      let totalP = 0, remP = 0, paidI = 0, dueAlert = 0;
+
+      const filtered = loans.filter(l => {
+        totalP += Number(l.principal || 0);
+        const r = Math.max(0, Number(l.principal || 0) - Number(l.paidPrincipal || 0));
+        remP += r;
+        paidI += Number(l.paidInterest || 0);
+
+        const due = new Date(l.dueDate);
+        due.setHours(0, 0, 0, 0);
+        const diffDays = Math.ceil((due - today) / (1000 * 60 * 60 * 24));
+        const isDueSoon = l.status === 'active' && diffDays <= 7;
+        if (isDueSoon) dueAlert++;
+
+        const matchQ = (l.borrowerName || '').toLowerCase().includes(q) || (l.relation || '').toLowerCase().includes(q);
+        if (!matchQ) return false;
+        if (filter === 'active') return l.status === 'active';
+        if (filter === 'paid') return l.status === 'paid';
+        if (filter === 'due') return isDueSoon;
+        return true;
+      });
+
+      document.getElementById('statTotalPrincipal').textContent = '฿' + totalP.toLocaleString();
+      document.getElementById('statRemainingPrincipal').textContent = '฿' + remP.toLocaleString();
+      document.getElementById('statPaidInterest').textContent = '฿' + paidI.toLocaleString();
+      document.getElementById('statDueAlert').textContent = dueAlert;
+
+      const container = document.getElementById('loansList');
+      if (filtered.length === 0) {
+        container.innerHTML = `<div class="col-span-full text-center py-12 bg-white rounded-2xl border border-dashed border-slate-300 text-slate-400">ไม่พบรายการเงินกู้</div>`;
+        return;
+      }
+
+      container.innerHTML = filtered.map(l => {
+        const principal = Number(l.principal || 0);
+        const paidP = Number(l.paidPrincipal || 0);
+        const paidInt = Number(l.paidInterest || 0);
+        const remaining = Math.max(0, principal - paidP);
+        const pct = principal > 0 ? Math.min(100, Math.round((paidP / principal) * 100)) : 0;
+
+        const due = new Date(l.dueDate);
+        due.setHours(0, 0, 0, 0);
+        const diffDays = Math.ceil((due - today) / (1000 * 60 * 60 * 24));
+        let badge = `<span class="text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 font-medium">ปกติ</span>`;
+        if (l.status === 'paid') badge = `<span class="text-[11px] px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 font-medium">คืนครบแล้ว</span>`;
+        else if (diffDays < 0) badge = `<span class="text-[11px] px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-700 font-medium">เลยกำหนด ${Math.abs(diffDays)} วัน</span>`;
+        else if (diffDays <= 7) badge = `<span class="text-[11px] px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-700 font-medium">อีก ${diffDays} วันครบกำหนด</span>`;
+
+        const monthlyInt = (remaining * (Number(l.interestRate || 0) / 100)) / 12;
+
+        return `
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex flex-col justify-between gap-3">
+            <div>
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <h3 class="font-bold text-slate-900">${l.borrowerName}</h3>
+                  <p class="text-xs text-slate-500">${l.relation} • ดอกเบี้ย ${l.interestRate}%/ปี (~${Math.round(monthlyInt).toLocaleString()} บ./เดือน)</p>
+                </div>
+                ${badge}
+              </div>
+
+              <div class="grid grid-cols-3 gap-2 my-3 bg-slate-50 p-2.5 rounded-xl text-center">
+                <div><p class="text-[10px] text-slate-400">เงินต้น</p><p class="text-sm font-semibold">฿${principal.toLocaleString()}</p></div>
+                <div><p class="text-[10px] text-slate-400">คงค้าง</p><p class="text-sm font-semibold text-rose-600">฿${remaining.toLocaleString()}</p></div>
+                <div><p class="text-[10px] text-slate-400">รับดอกแล้ว</p><p class="text-sm font-semibold text-emerald-600">฿${paidInt.toLocaleString()}</p></div>
+              </div>
+
+              <div class="w-full bg-slate-100 rounded-full h-1.5 mb-1">
+                <div class="bg-emerald-500 h-1.5 rounded-full" style="width:${pct}%"></div>
+              </div>
+              <div class="flex justify-between text-[11px] text-slate-500">
+                <span>คืนต้นแล้ว ${pct}%</span>
+                <span>ครบกำหนด: ${l.dueDate ? l.dueDate.toString().split('T')[0] : '-'}</span>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap gap-1.5 pt-2 border-t border-slate-100">
+              ${l.status !== 'paid' ? `<button onclick="openPayModal('${l.id}','${l.borrowerName}')" class="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium py-2 rounded-lg"><i class="fa-solid fa-money-bill-wave mr-1"></i>รับเงิน</button>` : ''}
+              <button onclick="copyReminder('${l.id}')" class="px-3 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium py-2 rounded-lg" title="คัดลอกข้อความทวงถาม"><i class="fa-regular fa-copy"></i></button>
+              <button onclick="printContract('${l.id}')" class="px-3 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium py-2 rounded-lg" title="พิมพ์สัญญา PDF"><i class="fa-solid fa-print"></i></button>
+              ${l.slipUrl ? `<a href="${l.slipUrl}" target="_blank" class="px-3 bg-blue-50 hover:bg-blue-100 text-blue-600 text-xs font-medium py-2 rounded-lg" title="ดูสลิป"><i class="fa-regular fa-image"></i></a>` : ''}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function suggestInterest() {
+      const rel = document.getElementById('inRelation').value;
+      const rateEl = document.getElementById('inRate');
+      if (rel === 'ครอบครัว') rateEl.value = 0;
+      else if (rel === 'เพื่อนสนิท') rateEl.value = 3;
+      else if (rel === 'เพื่อนร่วมงาน') rateEl.value = 6;
+      else rateEl.value = 15;
+      checkRateWarning();
+    }
+
+    function checkRateWarning() {
+      const rate = Number(document.getElementById('inRate').value);
+      document.getElementById('rateWarning').classList.toggle('hidden', rate <= 15);
+    }
+
+    async function handleAddLoan(e) {
+      e.preventDefault();
+      if (!apiUrl) return alert('กรุณาตั้งค่า Apps Script URL ที่ปุ่มรูปเฟืองก่อนครับ');
+      const btn = document.getElementById('btnSaveLoan');
+      btn.disabled = true; btn.textContent = 'กำลังบันทึก...';
+
+      const fileInput = document.getElementById('inFile');
+      let fileData = null, fileName = null, mimeType = null;
+      if (fileInput.files.length > 0) {
+        const file = fileInput.files[0];
+        fileName = file.name; mimeType = file.type;
+        fileData = await new Promise(res => {
+          const reader = new FileReader();
+          reader.onload = () => res(reader.result);
+          reader.readAsDataURL(file);
+        });
+      }
+
+      const payload = {
+        action: 'addLoan',
+        borrowerName: document.getElementById('inName').value,
+        relation: document.getElementById('inRelation').value,
+        phone: document.getElementById('inPhone').value,
+        principal: document.getElementById('inPrincipal').value,
+        interestRate: document.getElementById('inRate').value,
+        startDate: document.getElementById('inStartDate').value,
+        dueDate: document.getElementById('inDueDate').value,
+        note: document.getElementById('inNote').value,
+        fileData, fileName, mimeType
+      };
+
+      try {
+        await fetch(apiUrl, { method: 'POST', body: JSON.stringify(payload) });
+        document.getElementById('addLoanForm').reset();
+        closeModal('addModal');
+        await loadData();
+      } catch (err) {
+        alert('เกิดข้อผิดพลาด: ' + err.message);
+      } finally {
+        btn.disabled = false; btn.textContent = 'บันทึกรายการ';
+      }
+    }
+
+    async function handleAddPayment(e) {
+      e.preventDefault();
+      if (!apiUrl) return alert('กรุณาตั้งค่า Apps Script URL ก่อนครับ');
+      const btn = document.getElementById('btnSavePay');
+      btn.disabled = true; btn.textContent = 'กำลังบันทึก...';
+
+      const payload = {
+        action: 'addPayment',
+        loanId: document.getElementById('payLoanId').value,
+        type: document.getElementById('payType').value,
+        amount: document.getElementById('payAmount').value,
+        date: document.getElementById('payDate').value
+      };
+
+      try {
+        await fetch(apiUrl, { method: 'POST', body: JSON.stringify(payload) });
+        closeModal('payModal');
+        await loadData();
+      } catch (err) {
+        alert('เกิดข้อผิดพลาด: ' + err.message);
+      } finally {
+        btn.disabled = false; btn.textContent = 'ยืนยันรับเงิน';
+      }
+    }
+
+    function copyReminder(id) {
+      const l = loans.find(x => x.id === id);
+      if (!l) return;
+      const rem = Math.max(0, l.principal - l.paidPrincipal);
+      const txt = `สวัสดีครับคุณ ${l.borrowerName}\nขออนุญาตสรุปยอดเงินกู้ปัจจุบัน:\n• เงินต้นที่ยืม: ${Number(l.principal).toLocaleString()} บาท\n• เงินต้นคงเหลือ: ${rem.toLocaleString()} บาท\n• อัตราดอกเบี้ย: ${l.interestRate}% ต่อปี\n• วันครบกำหนดคืน: ${l.dueDate.toString().split('T')[0]}\nขอบคุณมากครับ`;
+      navigator.clipboard.writeText(txt).then(() => alert('คัดลอกข้อความสรุปยอดเรียบร้อยแล้ว!'));
+    }
+
+    function printContract(id) {
+      const l = loans.find(x => x.id === id);
+      if (!l) return;
+      const area = document.getElementById('printArea');
+      area.innerHTML = `
+        <div class="max-w-2xl mx-auto font-sans text-slate-900 leading-relaxed space-y-5">
+          <h1 class="text-2xl font-bold text-center">สัญญากู้ยืมเงิน</h1>
+          <p class="text-right">ทำขึ้นเมื่อวันที่: ${l.startDate.toString().split('T')[0]}</p>
+          <p>ข้าพเจ้า <strong>${l.borrowerName}</strong> (เบอร์โทรศัพท์: ${l.phone || '....................'}) ซึ่งต่อไปในสัญญานี้จะเรียกว่า <strong>"ผู้กู้"</strong> ได้กู้ยืมเงินจำนวน <strong>${Number(l.principal).toLocaleString()} บาท</strong> จากผู้ให้กู้ โดยได้รับเงินจำนวนดังกล่าวครบถ้วนแล้ว</p>
+          <p>ผู้กู้ตกลงชำระดอกเบี้ยในอัตราร้อยละ <strong>${l.interestRate}% ต่อปี</strong> และตกลงจะนำเงินต้นพร้อมดอกเบี้ยมาชำระคืนให้แก่ผู้ให้กู้ภายในวันที่ <strong>${l.dueDate.toString().split('T')[0]}</strong></p>
+          <p>หมายเหตุเพิ่มเติม: ${l.note || '-'}</p>
+          <div class="grid grid-cols-2 gap-10 pt-16 text-center">
+            <div><p>ลงชื่อ...........................................ผู้กู้</p><p class="mt-1">(${l.borrowerName})</p></div>
+            <div><p>ลงชื่อ...........................................ผู้ให้กู้</p><p class="mt-1">(...........................................)</p></div>
+          </div>
+        </div>
+      `;
+      area.classList.remove('hidden');
+      window.print();
+      area.classList.add('hidden');
+    }
+
+    function openAddModal() { document.getElementById('addModal').classList.replace('hidden', 'flex'); }
+    function openPayModal(id, name) {
+      document.getElementById('payLoanId').value = id;
+      document.getElementById('payLoanLabel').textContent = `ผู้กู้: ${name}`;
+      document.getElementById('payModal').classList.replace('hidden', 'flex');
+    }
+    function openSettings() {
+      document.getElementById('apiUrlInput').value = apiUrl;
+      document.getElementById('settingsModal').classList.replace('hidden', 'flex');
+    }
+    function saveSettings() {
+      apiUrl = document.getElementById('apiUrlInput').value.trim();
+      localStorage.setItem(STORAGE_KEY, apiUrl);
+      closeModal('settingsModal');
+      loadData();
+    }
+    function closeModal(id) { document.getElementById(id).classList.replace('flex', 'hidden'); }
+  </script>
+</body>
+</html>
